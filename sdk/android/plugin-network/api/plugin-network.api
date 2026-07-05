@@ -1,3 +1,8 @@
+public final class tech/devlens/network/HttpReasonPhrase {
+	public static final field INSTANCE Ltech/devlens/network/HttpReasonPhrase;
+	public final fun forStatus (I)Ljava/lang/String;
+}
+
 public final class tech/devlens/network/HttpTransaction {
 	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;JLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;JLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V

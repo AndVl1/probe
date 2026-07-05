@@ -19,6 +19,8 @@ include(
     ":core",
     ":transport-okhttp",
     ":plugin-network",
+    ":plugin-network-okhttp",
+    ":plugin-network-okhttp-okhttp4-tests",
     ":plugin-network-legacy",
     ":plugin-db",
     ":plugin-prefs",

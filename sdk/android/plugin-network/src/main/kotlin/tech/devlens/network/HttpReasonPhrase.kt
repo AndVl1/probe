@@ -6,9 +6,10 @@ package tech.devlens.network
  * Used when a [MockRule] supplies no [MockRule.reason] — the engine/plugin
  * fills in a conventional phrase so the synthesised response reads naturally.
  * Superset of the table the legacy OkHttp interceptor carried internally; kept
- * transport-agnostic so any facade can reuse it.
+ * transport-agnostic so any facade (e.g. the `:plugin-network-okhttp`
+ * adapter) can reuse it without re-declaring its own phrase table.
  */
-internal object HttpReasonPhrase {
+object HttpReasonPhrase {
     fun forStatus(code: Int): String = when (code) {
         200 -> "OK"
         201 -> "Created"

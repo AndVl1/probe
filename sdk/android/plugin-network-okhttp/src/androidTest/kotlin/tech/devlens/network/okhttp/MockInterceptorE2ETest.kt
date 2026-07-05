@@ -1,8 +1,11 @@
-package tech.devlens.network.legacy
+package tech.devlens.network.okhttp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import tech.devlens.ProbeHost
 import tech.devlens.QueryRequest
+import tech.devlens.network.NetworkConfig
+import tech.devlens.network.NetworkPlugin
+import tech.devlens.network.SanitizeRule
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -22,17 +25,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Instrumented end-to-end tests for network response mocking.
+ * Instrumented end-to-end tests for network response mocking via the OkHttp
+ * adapter (`OkHttpNetworkInterceptor`) over the neutral `MockEngine` SPI.
  *
  * Drives the full path: CLI sends a `setMock` query → [NetworkPlugin.onQuery]
- * populates the rule store → [NetworkInterceptor] matches and short-circuits the
- * real network call. MockWebServer hosts the request URLs on-device; on a mock
- * hit we assert `mockServer.requestCount == 0` (no `chain.proceed()`).
+ * populates the rule store → [OkHttpNetworkInterceptor] matches and
+ * short-circuits the real network call via the SPI. MockWebServer hosts the
+ * request URLs on-device; on a mock hit we assert `mockServer.requestCount == 0`
+ * (no `chain.proceed()`).
  *
- * Covers DoD-6 (skip-network), DoD-7 (arbitrary status codes), DoD-8 (error mock
- * throws), DoD-9 (non-matching proceeds), DoD-10 (mocked flag in payload),
- * DoD-12 (concurrent rule update + parallel requests), and DoD-15 (sanitizers
- * apply to mock body).
+ * Moved from `:plugin-network-legacy`'s instrumented suite; updated to use the
+ * neutral [NetworkPlugin] + the [okHttpInterceptor] facade instead of the
+ * legacy bundled interceptor.
  */
 @RunWith(AndroidJUnit4::class)
 class MockInterceptorE2ETest {
@@ -53,7 +57,7 @@ class MockInterceptorE2ETest {
         // Short read timeout: a regression that wrongly calls chain.proceed()
         // against an empty MockWebServer queue would otherwise hang the suite.
         client = OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.interceptor())
+            .addInterceptor(networkPlugin.okHttpInterceptor())
             .readTimeout(5, TimeUnit.SECONDS)
             .build()
     }
@@ -311,7 +315,7 @@ class MockInterceptorE2ETest {
     @Test
     fun sanitizersMaskMockResponseBodyBeforeForwarding() {
         val sensitive = "leak@example.com"
-        val plugin = NetworkPlugin(sanitizers = listOf(SanitizeRule.EMAIL))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(SanitizeRule.EMAIL)))
         val host = TransactionCapturingHost()
         plugin.onAttach(host) // attach BEFORE onQuery so setMock is processed
 
@@ -324,7 +328,7 @@ class MockInterceptorE2ETest {
             )
         )
         val sanitizerClient = OkHttpClient.Builder()
-            .addInterceptor(plugin.interceptor())
+            .addInterceptor(plugin.okHttpInterceptor())
             .readTimeout(5, TimeUnit.SECONDS)
             .build()
 

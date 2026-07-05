@@ -1,10 +1,11 @@
-package tech.devlens.network.legacy
+package tech.devlens.network.okhttp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.gson.Gson
 import tech.devlens.Probe
-import tech.devlens.transport.WebSocketTransport
+import tech.devlens.network.NetworkPlugin
+import tech.devlens.transport.okhttp.WebSocketTransport
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -24,19 +25,24 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Full-pipeline instrumented E2E test.
+ * Full-pipeline instrumented E2E test for the OkHttp adapter over the neutral
+ * `:plugin-network` SPI.
  *
  * Verifies the complete data flow:
  *   OkHttp request
- *   → NetworkInterceptor captures HttpTransaction
+ *   → OkHttpNetworkInterceptor captures HttpTransaction
  *   → NetworkPlugin.record() buffers it and calls ProbeHost.send()
- *   → Probe forwards it to WebSocketTransport
+ *   → Probe forwards it to WebSocketTransport (Phase 1 module :transport-okhttp)
  *   → WebSocketTransport enqueues and sends JSON envelope
  *   → WebSocket server (MockWebServer on-device) receives the event
  *
  * Two separate MockWebServer instances are used:
  *   - httpServer  — target of OkHttp requests
  *   - wsServer    — receives Probe events (acts as the CLI tool)
+ *
+ * Moved from `:plugin-network-legacy`'s instrumented suite; updated to use the
+ * neutral [NetworkPlugin] + the [okHttpInterceptor] facade, and to import
+ * [WebSocketTransport] from its new Phase 1 FQN (`tech.devlens.transport.okhttp`).
  */
 @RunWith(AndroidJUnit4::class)
 class FullPipelineE2ETest {
@@ -126,7 +132,7 @@ class FullPipelineE2ETest {
         // ----- 4. Make a real HTTP request through the intercepted client -----
         httpServer.enqueue(MockResponse(code = 200, body = """{"status":"ok"}"""))
         val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.interceptor())
+            .addInterceptor(networkPlugin.okHttpInterceptor())
             .build()
 
         okHttpClient.newCall(

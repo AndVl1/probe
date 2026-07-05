@@ -1,7 +1,9 @@
-package tech.devlens.network.legacy
+package tech.devlens.network.okhttp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import tech.devlens.ProbeHost
+import tech.devlens.network.NetworkConfig
+import tech.devlens.network.NetworkPlugin
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,11 +25,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Instrumented end-to-end tests for [NetworkInterceptor] and [NetworkPlugin].
+ * Instrumented end-to-end tests for [OkHttpNetworkInterceptor] + neutral
+ * [NetworkPlugin].
  *
  * Runs on a real Android device / emulator using MockWebServer hosted on-device.
- * Each test makes real OkHttp requests through the interceptor and verifies that
- * [HttpTransaction] objects are captured correctly.
+ * Each test makes real OkHttp requests through the adapter interceptor and
+ * verifies that `HttpTransaction` objects are captured correctly.
+ *
+ * Moved from `:plugin-network-legacy`'s instrumented suite; updated to use the
+ * neutral [NetworkPlugin] (configured via [NetworkConfig]) + the
+ * [okHttpInterceptor] facade.
  */
 @RunWith(AndroidJUnit4::class)
 class NetworkInterceptorE2ETest {
@@ -42,7 +49,7 @@ class NetworkInterceptorE2ETest {
         mockServer.start()
         networkPlugin = NetworkPlugin()
         client = OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.interceptor())
+            .addInterceptor(networkPlugin.okHttpInterceptor())
             .build()
     }
 
@@ -129,7 +136,7 @@ class NetworkInterceptorE2ETest {
         deadServer.close()
 
         val errorClient = OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.interceptor())
+            .addInterceptor(networkPlugin.okHttpInterceptor())
             .connectTimeout(2, TimeUnit.SECONDS)
             .build()
 
@@ -203,9 +210,9 @@ class NetworkInterceptorE2ETest {
     @Test
     fun largeResponseBodyTruncatedAtMaxBodySize() {
         val maxBodySize = 512L
-        val plugin = NetworkPlugin(maxBodySize = maxBodySize)
+        val plugin = NetworkPlugin(NetworkConfig(maxBodySize = maxBodySize))
         val limitedClient = OkHttpClient.Builder()
-            .addInterceptor(plugin.interceptor())
+            .addInterceptor(plugin.okHttpInterceptor())
             .build()
         // 8 KB body exceeds maxBodySize of 512 bytes
         mockServer.enqueue(MockResponse(code = 200, body = "a".repeat(8 * 1024)))

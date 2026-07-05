@@ -17,6 +17,7 @@ rootProject.name = "probe-android"
 
 include(
     ":core",
+    ":transport-okhttp",
     ":plugin-network",
     ":plugin-db",
     ":plugin-prefs",

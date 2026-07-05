@@ -1,0 +1,18 @@
+public final class tech/devlens/transport/okhttp/R {
+}
+
+public final class tech/devlens/transport/okhttp/WebSocketTransport : tech/devlens/transport/ProbeTransport {
+	public static final field Companion Ltech/devlens/transport/okhttp/WebSocketTransport$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lokhttp3/OkHttpClient;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lokhttp3/OkHttpClient;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun connect ()V
+	public fun disconnect ()V
+	public fun isConnected ()Z
+	public fun send (Ljava/lang/String;Ljava/util/Map;)V
+	public fun setInboundQueryHandler (Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class tech/devlens/transport/okhttp/WebSocketTransport$Companion {
+	public final fun defaultDeviceInfo ()Ljava/util/Map;
+}
+

@@ -11,6 +11,8 @@ sdk/android/.gradle/
 sdk/android/build/
 sdk/android/core/build/
 sdk/android/plugin-network/build/
+sdk/android/plugin-network-legacy/build/
+sdk/android/transport-okhttp/build/
 sdk/android/plugin-db/build/
 sdk/android/plugin-prefs/build/
 sdk/android/plugin-layout/build/

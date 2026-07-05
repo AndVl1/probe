@@ -1,4 +1,4 @@
-package tech.devlens.transport
+package tech.devlens.transport.okhttp
 
 import com.google.gson.Gson
 import mockwebserver3.MockResponse

@@ -16,7 +16,8 @@ import org.gradle.api.tasks.bundling.Jar
  * fall back to the generic description until they earn a dedicated entry.
  */
 val moduleDescriptions: Map<String, String> = mapOf(
-    "core" to "DevLens Android SDK — base module with ProbePlugin, ProbeHost, and WebSocketTransport",
+    "core" to "DevLens Android SDK — base module with ProbePlugin, ProbeHost, and ProbeTransport SPI",
+    "transport-okhttp" to "DevLens Android SDK — OkHttp WebSocket transport (reference ProbeTransport implementation)",
     "plugin-network" to "DevLens Android SDK — network traffic debugging plugin",
     "plugin-db" to "DevLens Android SDK — database debugging plugin (stub)",
     "plugin-prefs" to "DevLens Android SDK — SharedPreferences debugging plugin",

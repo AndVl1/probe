@@ -2,7 +2,6 @@ package tech.devlens
 
 import android.util.Log
 import tech.devlens.transport.ProbeTransport
-import tech.devlens.transport.WebSocketTransport
 
 private const val TAG = "Probe"
 
@@ -12,28 +11,33 @@ private const val TAG = "Probe"
  * Connects to the Probe CLI tool running on your development machine and
  * forwards data from registered plugins in real-time.
  *
+ * The transport (the physical SDK ↔ CLI connection) is supplied explicitly via
+ * [Builder.transport]. The reference implementation, `WebSocketTransport`, lives
+ * in the separate `tech.devlens:transport-okhttp` artifact — add it as a
+ * dependency and pass an instance to [Builder.transport].
+ *
  * ## Setup (Application.onCreate)
  * ```kotlin
  * val networkPlugin = NetworkPlugin()
  *
  * Probe.install(
  *     Probe.Builder(this)
- *         .serverUrl("ws://localhost:8484")   // use adb reverse tcp:8484 tcp:8484
+ *         // tech.devlens:transport-okhttp must be on the classpath.
+ *         // Use adb reverse tcp:8484 tcp:8484 for a physical device.
+ *         .transport(WebSocketTransport(
+ *             serverUrl = "ws://localhost:8484",
+ *             appPackage = packageName,
+ *         ))
  *         .plugin(networkPlugin)
  *         // .plugin(DatabasePlugin(db))
  *         // .plugin(PreferencesPlugin())
  *         // .plugin(LayoutPlugin())
  *         .build()
  * )
- *
- * // Attach network plugin to your OkHttpClient:
- * OkHttpClient.Builder()
- *     .addInterceptor(networkPlugin.interceptor())
- *     .build()
  * ```
  *
  * ## Platforms
- * - Android: [WebSocketTransport] over `adb reverse` or LAN
+ * - Android: `WebSocketTransport` (in `:transport-okhttp`) over `adb reverse` or LAN
  * - iOS: see `sdk/ios/` (Swift Package)
  * - Flutter: see `sdk/flutter/` (Dart package)
  * - AuroraOS: see `sdk/aurora/`
@@ -55,16 +59,17 @@ class Probe private constructor(
     }
 
     private fun start() {
-        // Wire the inbound (CLI → SDK) query path. Soft cast keeps non-WebSocket
-        // transports working unchanged.
-        (transport as? WebSocketTransport)?.setInboundQueryHandler(::handleInbound)
+        // Wire the inbound (CLI → SDK) query path through the transport SPI.
+        // ProbeTransport.setInboundQueryHandler has a no-op default, so transports
+        // without an inbound path are unaffected.
+        transport.setInboundQueryHandler(::handleInbound)
         transport.connect()
         plugins.forEach { it.onAttach(this) }
     }
 
     private fun stop() {
         plugins.forEach { it.onDetach() }
-        (transport as? WebSocketTransport)?.setInboundQueryHandler(null)
+        transport.setInboundQueryHandler(null)
         transport.disconnect()
     }
 
@@ -93,32 +98,32 @@ class Probe private constructor(
     // ── Builder ─────────────────────────────────────────────────────────────
 
     class Builder(private val appContext: android.content.Context) {
-        private var serverUrl: String = "ws://10.0.2.2:8484"
         private var transport: ProbeTransport? = null
         private val plugins: MutableList<ProbePlugin> = mutableListOf()
 
         /**
-         * WebSocket server URL.
-         * - Emulator default: `ws://10.0.2.2:8484`
-         * - Physical device (USB): `ws://localhost:8484` + `adb reverse tcp:8484 tcp:8484`
-         * - Physical device (WiFi): `ws://<machine-ip>:8484`
+         * Transport implementation to use. Required — there is no default.
+         *
+         * The reference WebSocket implementation (`WebSocketTransport`) ships in
+         * the separate `tech.devlens:transport-okhttp` artifact. Add it to your
+         * dependencies and pass an instance here:
+         * ```kotlin
+         * .transport(WebSocketTransport(serverUrl = "ws://localhost:8484", appPackage = packageName))
+         * ```
+         * Custom transports implement [ProbeTransport].
          */
-        fun serverUrl(url: String) = apply { serverUrl = url }
-
-        /** Custom transport (overrides [serverUrl]). */
         fun transport(transport: ProbeTransport) = apply { this.transport = transport }
 
         /** Register a plugin. Plugins receive events in registration order. */
         fun plugin(plugin: ProbePlugin) = apply { plugins.add(plugin) }
 
         fun build(): Probe {
-            val appPackage = appContext.packageName
-            val resolvedTransport = transport ?: autoTransport(serverUrl, appPackage)
+            val resolvedTransport = transport ?: error(
+                "Probe.Builder.transport(...) is required. Add tech.devlens:transport-okhttp " +
+                    "and pass WebSocketTransport via .transport(...)."
+            )
             return Probe(resolvedTransport, plugins.toList())
         }
-
-        private fun autoTransport(url: String, appPackage: String): ProbeTransport =
-            WebSocketTransport(serverUrl = url, appPackage = appPackage)
     }
 
     // ── Companion (global singleton) ─────────────────────────────────────────

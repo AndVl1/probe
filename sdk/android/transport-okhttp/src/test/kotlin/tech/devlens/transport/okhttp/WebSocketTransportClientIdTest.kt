@@ -1,4 +1,4 @@
-package tech.devlens.transport
+package tech.devlens.transport.okhttp
 
 import com.google.gson.Gson
 import mockwebserver3.MockResponse
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * Runs on the plain JDK via MockWebServer — no Robolectric, no emulator.
  * `android.util.Log` / `android.os.Build` references inside the transport are
  * neutralised by `android.testOptions.unitTests.isReturnDefaultValues = true`
- * in `core/build.gradle.kts` (they return null/0 instead of throwing
+ * in `transport-okhttp/build.gradle.kts` (they return null/0 instead of throwing
  * "not mocked"). The assertions below depend only on the `clientId` field,
  * which is a `java.util.UUID` (JDK stdlib) generated once per instance and
  * reused for every hello handshake.

@@ -13,7 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import tech.devlens.transport.WebSocketTransport
+import tech.devlens.transport.okhttp.WebSocketTransport
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,6 +29,10 @@ import java.util.concurrent.TimeUnit
  * Mirrors the style of `WebSocketTransportClientIdTest`: runs on the plain JDK,
  * `android.util.Log` / `android.os.Build` references neutralised by
  * `android.testOptions.unitTests.isReturnDefaultValues = true`.
+ *
+ * Lives in `:transport-okhttp` (not `:core`) because it exercises the
+ * `Probe` ↔ `WebSocketTransport` integration end-to-end and depends on both
+ * the okhttp/mockwebserver test tooling and the transport implementation.
  */
 class ProbeQueryRoutingTest {
 
@@ -202,7 +206,7 @@ class ProbeQueryRoutingTest {
 
     /**
      * Relaxed mock [android.content.Context]. Probe.Builder stores it and reads
-     * `packageName` in `build()`; the auto-transport path is overridden via
+     * `packageName` in `build()`; the transport is supplied explicitly via
      * `.transport(...)`, so no other Context behavior is exercised.
      */
     private fun noopContext(): android.content.Context = mockk(relaxed = true) {

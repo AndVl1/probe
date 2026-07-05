@@ -1,4 +1,4 @@
-package tech.devlens.transport
+package tech.devlens.transport.okhttp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.Gson

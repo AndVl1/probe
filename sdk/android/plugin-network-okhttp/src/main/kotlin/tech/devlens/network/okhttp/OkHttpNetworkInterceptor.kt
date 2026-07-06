@@ -50,6 +50,13 @@ import java.util.UUID
  *                     buffer; mock rules are resolved from its engine.
  * @param maxBodySize  Max request/response body size to capture (clamped per
  *                     OkHttp's `peekBody` contract). Default 1MB.
+ *
+ * ## Synthetic responses (mock path)
+ * `Response.Builder.headers(...)` REPLACES the entire header set — it does
+ * NOT merge with anything. The synthetic Response built from a
+ * [MockDecision.Respond] therefore contains ONLY the rule headers; OkHttp
+ * does not auto-add `Content-Length`, `Content-Type`, or `Date`. If your
+ * client depends on those, supply them in the rule's `headers` map.
  */
 class OkHttpNetworkInterceptor(
     private val plugin: NetworkPlugin,
@@ -149,30 +156,48 @@ class OkHttpNetworkInterceptor(
             }
 
             MockDecision.Pass -> {
-                var responseCode: Int? = null
-                var responseMessage: String? = null
-                var responseHeaders: Map<String, String> = emptyMap()
-                var responseBody: String? = null
-                var responseSizeBytes: Long? = null
-                var errorMessage: String? = null
-
-                val response: Response? = try {
+                // H2: catch IOException separately and re-throw as-is so downstream
+                // `catch (e: SocketTimeoutException)` / `ConnectException` etc. keep
+                // matching the original type + stack. A genuinely unexpected non-IO
+                // Exception is wrapped as IOException(message, cause) so the original
+                // is preserved as the cause. The error message is recorded on the
+                // side before re-throwing.
+                val response: Response = try {
                     chain.proceed(request)
+                } catch (e: IOException) {
+                    recordFailure(
+                        request = request,
+                        requestHeaders = requestHeaders,
+                        requestBody = requestBody,
+                        requestSizeBytes = requestSizeBytes,
+                        startTime = startTime,
+                        errorMessage = e.message ?: e.javaClass.simpleName
+                    )
+                    throw e
                 } catch (e: Exception) {
-                    errorMessage = e.message ?: e.javaClass.simpleName
-                    null
+                    val message = e.message ?: e.javaClass.simpleName
+                    recordFailure(
+                        request = request,
+                        requestHeaders = requestHeaders,
+                        requestBody = requestBody,
+                        requestSizeBytes = requestSizeBytes,
+                        startTime = startTime,
+                        errorMessage = message
+                    )
+                    throw IOException(message, e)
                 }
 
                 val durationMs = System.currentTimeMillis() - startTime
-
-                if (response != null) {
-                    responseCode = response.code
-                    responseMessage = response.message
-                    responseHeaders = flattenHeaders(response.headers.toMultimap())
-                    val peeked = response.peekBody(maxBodySize)
-                    responseBody = peeked.string()
-                    responseSizeBytes = responseBody.length.toLong()
-                }
+                val responseHeaders = flattenHeaders(response.headers.toMultimap())
+                val peeked = response.peekBody(maxBodySize)
+                // H1: capture the BYTE count (UTF-8), NOT the UTF-16 char count of
+                // the decoded string — those diverge for any non-ASCII payload. The
+                // mock branch already recorded bytes correctly; this aligns the
+                // real-response path with it. Read raw bytes once and decode for the
+                // recorded body string so we don't peek twice.
+                val rawBytes = peeked.bytes()
+                val responseBody = rawBytes.decodeToString()
+                val responseSizeBytes = rawBytes.size.toLong()
 
                 plugin.record(
                     HttpTransaction(
@@ -183,20 +208,55 @@ class OkHttpNetworkInterceptor(
                         requestHeaders = flattenHeaders(requestHeaders),
                         requestBody = requestBody,
                         requestSizeBytes = requestSizeBytes,
-                        responseCode = responseCode,
-                        responseMessage = responseMessage,
+                        responseCode = response.code,
+                        responseMessage = response.message,
                         responseHeaders = responseHeaders,
                         responseBody = responseBody,
                         responseSizeBytes = responseSizeBytes,
                         durationMs = durationMs,
-                        error = errorMessage,
+                        error = null,
                         mocked = false
                     )
                 )
 
-                response ?: throw IOException(errorMessage ?: "Request failed")
+                response
             }
         }
+    }
+
+    /**
+     * Records a failed (no-response) transaction on the Pass branch. Used by
+     * both IOException and unexpected-Exception catch arms so the recording
+     * shape stays identical across error types; only the re-throw differs.
+     */
+    private fun recordFailure(
+        request: Request,
+        requestHeaders: Map<String, List<String>>,
+        requestBody: String?,
+        requestSizeBytes: Long,
+        startTime: Long,
+        errorMessage: String
+    ) {
+        val durationMs = System.currentTimeMillis() - startTime
+        plugin.record(
+            HttpTransaction(
+                id = UUID.randomUUID().toString(),
+                timestamp = startTime,
+                method = request.method,
+                url = request.url.toString(),
+                requestHeaders = flattenHeaders(requestHeaders),
+                requestBody = requestBody,
+                requestSizeBytes = requestSizeBytes,
+                responseCode = null,
+                responseMessage = null,
+                responseHeaders = emptyMap(),
+                responseBody = null,
+                responseSizeBytes = null,
+                durationMs = durationMs,
+                error = errorMessage,
+                mocked = false
+            )
+        )
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -204,10 +264,19 @@ class OkHttpNetworkInterceptor(
     /**
      * Reads the request body bytes once via an [okio.Buffer] (the request body
      * is one-shot; we drain it into a buffer we can re-read). Returns `null`
-     * when the request has no body.
+     * when the request has no body, OR when the body is itself one-shot
+     * (`RequestBody.isOneShot()`) — draining a one-shot body here would leave
+     * nothing for the real network call to send, silently breaking streaming
+     * uploads (chunked, multipart, file streams). For one-shot bodies we
+     * sacrifice capture rather than break the upload.
      */
     private fun readBodyBytes(request: Request): ByteArray? {
         val body = request.body ?: return null
+        if (body.isOneShot()) {
+            // Streaming uploads can only be written once; capture would drain
+            // the body before OkHttp sends it on the wire. Skip capture.
+            return null
+        }
         val buffer = Buffer()
         body.writeTo(buffer)
         return buffer.readByteArray()

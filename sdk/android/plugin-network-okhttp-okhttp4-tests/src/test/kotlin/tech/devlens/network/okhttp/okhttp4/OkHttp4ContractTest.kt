@@ -6,6 +6,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import tech.devlens.network.NetworkPlugin
 import tech.devlens.network.okhttp.OkHttpAdapterContract
 import tech.devlens.network.okhttp.okHttpInterceptor
 import java.util.concurrent.TimeUnit
@@ -45,9 +46,9 @@ class OkHttp4ContractTest : OkHttpAdapterContract() {
 
     override fun serverRequestCount(): Int = server.requestCount
 
-    override fun buildClient(): Any =
+    override fun buildClient(plugin: NetworkPlugin): Any =
         OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.okHttpInterceptor())
+            .addInterceptor(plugin.okHttpInterceptor())
             .readTimeout(5, TimeUnit.SECONDS)
             .build()
 

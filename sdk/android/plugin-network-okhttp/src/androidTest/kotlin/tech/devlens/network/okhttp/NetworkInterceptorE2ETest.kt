@@ -185,6 +185,33 @@ class NetworkInterceptorE2ETest {
     // Test 6: Response headers captured
     // ------------------------------------------------------------------
 
+    /**
+     * M5 root cause (investigated 2026-07-06): this test was reported as
+     * failing on a Pixel 6 API 34 emulator with
+     * `expected 'instrumented' but was null`. Originally suspected to be a
+     * refactor regression in `flattenHeaders(response.headers.toMultimap())`
+     * or a MockWebServer-on-API34 quirk.
+     *
+     * Actual root cause: **HTTP/2 lowercases header names** on the wire
+     * (RFC 7540 §8.1.2). MockWebServer + OkHttp negotiate HTTP/2 by default,
+     * so a header enqueued as `"X-Probe-Test"` arrives on the captured
+     * `HttpTransaction.responseHeaders` map keyed as `"x-probe-test"`. The
+     * previous assertion `tx.responseHeaders["X-Probe-Test"]` did a
+     * case-SENSITIVE lookup against the HTTP/2-lowercased map and returned
+     * null. The same failure reproduces on the JVM contract test
+     * ([OkHttpAdapterContract.realResponseCustomHeadersAreCaptured]), which
+     * proves it is NOT API-34-specific.
+     *
+     * Fix: assert via case-insensitive lookup (RFC 7230 §3.2 says header
+     * names are case-insensitive anyway, so the original assertion was
+     * over-specifying). The captured map deliberately stays case-sensitive
+     * (it preserves the wire representation verbatim, which is what the CLI
+     * renderer needs); tests that compare against enqueued case must look
+     * up case-insensitively.
+     *
+     * NOT changed: the production `flattenHeaders` and `HttpTransaction`
+     * responseHeaders shape — those are correct (they preserve wire case).
+     */
     @Test
     fun customResponseHeadersAreCaptured() {
         mockServer.enqueue(
@@ -199,9 +226,23 @@ class NetworkInterceptorE2ETest {
         client.newCall(Request.Builder().url(mockServer.url("/")).build()).execute().close()
 
         val tx = networkPlugin.dump(1).single()
-        assertEquals("instrumented", tx.responseHeaders["X-Probe-Test"])
-        assertEquals("e2e-42", tx.responseHeaders["X-Request-Id"])
+        // HTTP/2 lowercases header names on the wire; the captured map
+        // preserves that lowercase form. Look up case-insensitively.
+        assertEquals(
+            "X-Probe-Test header value must arrive on captured transaction",
+            "instrumented",
+            tx.responseHeaders.getIgnoreCase("X-Probe-Test")
+        )
+        assertEquals(
+            "X-Request-Id header value must arrive on captured transaction",
+            "e2e-42",
+            tx.responseHeaders.getIgnoreCase("X-Request-Id")
+        )
     }
+
+    /** Case-insensitive `Map<String, String>` lookup — RFC 7230 §3.2. */
+    private fun Map<String, String>.getIgnoreCase(name: String): String? =
+        entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
     // ------------------------------------------------------------------
     // Test 7: Large response body truncated at maxBodySize

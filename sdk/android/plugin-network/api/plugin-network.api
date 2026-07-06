@@ -168,7 +168,8 @@ public final class tech/devlens/network/NetworkConfig {
 public final class tech/devlens/network/NetworkPlugin : tech/devlens/ProbePlugin {
 	public fun <init> ()V
 	public fun <init> (Ltech/devlens/network/NetworkConfig;)V
-	public synthetic fun <init> (Ltech/devlens/network/NetworkConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ltech/devlens/network/NetworkConfig;Ltech/devlens/network/MockEngine;)V
+	public synthetic fun <init> (Ltech/devlens/network/NetworkConfig;Ltech/devlens/network/MockEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun clearBuffer ()V
 	public final fun dump (I)Ljava/util/List;
 	public static synthetic fun dump$default (Ltech/devlens/network/NetworkPlugin;IILjava/lang/Object;)Ljava/util/List;

@@ -46,9 +46,20 @@ import java.util.UUID
  * ```
  *
  * @param config capture buffer size, max body size, and sanitizer rules.
+ * @param mockEngine optional custom [MockEngine] overriding the default
+ *   [RuleStoreBackedMockEngine]. Production code should leave this `null` so
+ *   the plugin wires its rule store into the engine and the CLI-driven
+ *   `setMock` / `listMocks` / `removeMock` / `clearMocks` queries take
+ *   effect. The parameter exists as a TEST SEAM so cross-transport contract
+ *   tests (`OkHttpAdapterContract.multimapResponseHeadersFromMockDecision…`)
+ *   can inject a decision that the rule wire shape (single-value
+ *   `Map<String, String>` headers) cannot express — e.g. a [MockDecision.Respond]
+ *   carrying a real multimap with multiple values for the same name
+ *   (`Set-Cookie` x N).
  */
 class NetworkPlugin @JvmOverloads constructor(
-    config: NetworkConfig = NetworkConfig()
+    config: NetworkConfig = NetworkConfig(),
+    private val mockEngineOverride: MockEngine? = null
 ) : ProbePlugin {
 
     private val bufferSize: Int = config.bufferSize
@@ -84,7 +95,7 @@ class NetworkPlugin @JvmOverloads constructor(
     private val ruleStore = MockRuleStore()
 
     /** Neutral mock-resolution engine wrapping [ruleStore]. Exposed via [mockEngine]. */
-    private val engine = RuleStoreBackedMockEngine(ruleStore)
+    private val engine: MockEngine = mockEngineOverride ?: RuleStoreBackedMockEngine(ruleStore)
 
     override fun onAttach(host: ProbeHost) {
         this.host = host

@@ -8,6 +8,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import tech.devlens.network.NetworkPlugin
 import java.util.concurrent.TimeUnit
 
 /**
@@ -42,9 +44,9 @@ class OkHttp5ContractTest : OkHttpAdapterContract() {
 
     override fun serverRequestCount(): Int = server.requestCount
 
-    override fun buildClient(): Any =
+    override fun buildClient(plugin: NetworkPlugin): Any =
         OkHttpClient.Builder()
-            .addInterceptor(networkPlugin.okHttpInterceptor())
+            .addInterceptor(plugin.okHttpInterceptor())
             .readTimeout(5, TimeUnit.SECONDS)
             .build()
 
@@ -86,8 +88,17 @@ class OkHttp5ContractTest : OkHttpAdapterContract() {
     }
 
     // Sanity check — keep the variant identifier visible in test reports.
+    // M2: assert the major version with a range check rather than a hard-coded
+    // patch version. The fixture module pins OkHttp via the version catalog
+    // (currently 5.4.0); hard-coding "5.4.0" makes this test brittle to a
+    // patch bump (5.4.1, 5.5.0) without adding any real coverage — the
+    // variant's compile-time resolution of `mockwebserver3.*` already proves
+    // the 5.x line is on the classpath.
     @org.junit.Test
     fun okhttpVersionIs5x() {
-        assertEquals("5.4.0", okhttp3.OkHttp.VERSION)
+        assertTrue(
+            "expected OkHttp 5.x on the 5.x variant classpath, got ${okhttp3.OkHttp.VERSION}",
+            okhttp3.OkHttp.VERSION.startsWith("5.")
+        )
     }
 }

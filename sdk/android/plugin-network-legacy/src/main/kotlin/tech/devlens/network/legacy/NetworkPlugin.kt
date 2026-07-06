@@ -23,7 +23,9 @@ import tech.devlens.network.okhttp.okHttpInterceptor
  * New code should depend on `tech.devlens:plugin-network` +
  * `tech.devlens:plugin-network-okhttp` directly and drop this facade:
  * ```kotlin
- * val network = NetworkPlugin(NetworkConfig(maxBodySize, bufferSize, sanitizers))
+ * val network = tech.devlens.network.NetworkPlugin(
+ *     tech.devlens.network.NetworkConfig(maxBodySize, bufferSize, sanitizers)
+ * )
  * ```
  * This facade will be removed before 1.0.
  *

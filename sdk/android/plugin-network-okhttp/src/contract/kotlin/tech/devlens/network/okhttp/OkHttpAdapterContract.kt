@@ -77,8 +77,17 @@ abstract class OkHttpAdapterContract {
     /** Returns the number of HTTP requests received by the variant MockWebServer. */
     protected abstract fun serverRequestCount(): Int
 
-    /** Builds an OkHttpClient that includes the adapter interceptor. */
-    protected abstract fun buildClient(): Any
+    /**
+     * Builds an OkHttpClient wired through [plugin]'s adapter interceptor.
+     *
+     * Takes the plugin as a parameter (rather than reading the contract's
+     * [networkPlugin] field directly) so contract tests can build a client
+     * against a custom-injected plugin (see
+     * [multimapResponseHeadersFromMockDecisionMaterialiseAsSeparateValues],
+     * which seeds a [NetworkPlugin] with a custom MockEngine that the rule
+     * wire shape can't express).
+     */
+    protected abstract fun buildClient(plugin: NetworkPlugin): Any
 
     /**
      * Executes a synchronous GET with optional headers; returns (status, body, headerValuesByName).
@@ -117,7 +126,7 @@ abstract class OkHttpAdapterContract {
         val baseUrl = startServer()
         enqueueResponse(status = 200, body = """{"id":1}""", headers = emptyList())
 
-        executeGet(buildClient(), "$baseUrl/api/items").useSilently()
+        executeGet(buildClient(networkPlugin), "$baseUrl/api/items").useSilently()
 
         val tx = networkPlugin.dump(1).single()
         assertEquals("GET", tx.method)
@@ -129,6 +138,62 @@ abstract class OkHttpAdapterContract {
         assertNotNull(tx.timestamp)
     }
 
+    /**
+     * Real-response headers (not mock) must round-trip through the capture
+     * pipeline: `response.headers.toMultimap() → HttpHeaders.flatten →
+     * HttpTransaction.responseHeaders`. Single-value custom headers are the
+     * common case; pin them at the contract level so both OkHttp variants
+     * (4.12 + 5.x) verify the path on the JVM.
+     *
+     * ## HTTP/2 header-case normalization (root cause of M5)
+     * HTTP/2 requires header NAMES to be lowercased on the wire (RFC 7540
+     * §8.1.2). MockWebServer + OkHttp negotiate HTTP/2 by default, so any
+     * custom header enqueued as `"X-Probe-Test"` arrives on the captured
+     * `HttpTransaction.responseHeaders` map keyed as `"x-probe-test"` — the
+     * map is a plain case-sensitive `Map<String, String>` (intentional, to
+     * preserve the wire representation verbatim). Assertions therefore MUST
+     * look up by case-insensitive name, since the case the test enqueued is
+     * NOT guaranteed to survive the round trip.
+     *
+     * This is the same root cause as the previously-failing instrumented
+     * `NetworkInterceptorE2ETest.customResponseHeadersAreCaptured` (the
+     * assertion did a case-sensitive `"X-Probe-Test"` lookup against an
+     * HTTP/2-lowercased map). NOT a flattenHeaders regression; NOT an
+     * API-34-only quirk — it affects both JVM and instrumented paths because
+     * both use HTTP/2 by default. The instrumented test now uses the same
+     * case-insensitive lookup helper.
+     */
+    @Test
+    fun realResponseCustomHeadersAreCaptured() {
+        val baseUrl = startServer()
+        enqueueResponse(
+            status = 200,
+            body = "ok",
+            headers = listOf(
+                "X-Probe-Test" to "captured",
+                "X-Request-Id" to "jvm-42"
+            )
+        )
+
+        executeGet(buildClient(networkPlugin), "$baseUrl/with-headers").useSilently()
+
+        val tx = networkPlugin.dump(1).single()
+        assertEquals(
+            "custom response header X-Probe-Test must arrive on the captured transaction (HTTP/2 lowercases the name)",
+            "captured",
+            tx.responseHeaders.getIgnoreCase("X-Probe-Test")
+        )
+        assertEquals(
+            "custom response header X-Request-Id must arrive on the captured transaction (HTTP/2 lowercases the name)",
+            "jvm-42",
+            tx.responseHeaders.getIgnoreCase("X-Request-Id")
+        )
+    }
+
+    /** Case-insensitive `Map<String, String>` lookup — RFC 7230 §3.2. */
+    private fun Map<String, String>.getIgnoreCase(name: String): String? =
+        entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
     @Test
     fun capturePostBody() {
         val baseUrl = startServer()
@@ -136,7 +201,7 @@ abstract class OkHttpAdapterContract {
         val bodyContent = """{"name":"probe"}"""
 
         executePost(
-            client = buildClient(),
+            client = buildClient(networkPlugin),
             url = "$baseUrl/items",
             body = bodyContent,
             contentType = "application/json"
@@ -171,7 +236,7 @@ abstract class OkHttpAdapterContract {
             )
         )
 
-        val response = executeGet(buildClient(), "$baseUrl/skip")
+        val response = executeGet(buildClient(networkPlugin), "$baseUrl/skip")
 
         assertEquals(200, response.status)
         assertEquals("""{"mocked":true}""", response.body)
@@ -206,7 +271,7 @@ abstract class OkHttpAdapterContract {
 
         var threw = false
         try {
-            executeGet(buildClient(), "$baseUrl/boom")
+            executeGet(buildClient(networkPlugin), "$baseUrl/boom")
             fail("Expected IOException for error mock")
         } catch (e: IOException) {
             threw = true
@@ -242,10 +307,74 @@ abstract class OkHttpAdapterContract {
             )
         )
 
-        val response = executeGet(buildClient(), "$baseUrl/hdr")
+        val response = executeGet(buildClient(networkPlugin), "$baseUrl/hdr")
         assertEquals("1", response.header("X-Mock-A"))
         assertEquals("text/plain", response.header("Content-Type"))
         assertEquals(0, serverRequestCount())
+    }
+
+    /**
+     * M4: multimap response headers on a mock decision (e.g. multiple
+     * `Set-Cookie` values for the same name) must BOTH arrive on the
+     * synthesised Response.
+     *
+     * The rule wire shape (`MockRule.headers: Map<String, String>`) is
+     * single-value — the CLI `setMock` query accepts at most one value per
+     * header name, so this fixture CANNOT seed this scenario through
+     * `networkPlugin.onQuery(...)`. Instead we inject a custom [MockEngine]
+     * via the `NetworkPlugin(config, mockEngine)` test seam that returns a
+     * [MockDecision.Respond] carrying a real multimap. The adapter then
+     * materialises the multimap into the synthetic Response via
+     * `decision.headers.forEach { (name, values) -> values.forEach { add(name, v) } }`
+     * — exactly the code path the production rule-engine would use if the
+     * wire shape ever grew multimap support.
+     *
+     * Asserting BOTH values land on the Response (not just one) is the
+     * regression guard: a `Headers.Builder.add(name, value)` swap to
+     * `set(name, value)` would silently collapse them and only the second
+     * would survive, but this test catches that.
+     */
+    @Test
+    fun multimapResponseHeadersFromMockDecisionMaterialiseAsSeparateValues() {
+        // Custom engine returning a multimap Respond — no rule wire involved.
+        val engine = object : tech.devlens.network.MockEngine {
+            override fun resolve(request: tech.devlens.network.MockRequest): tech.devlens.network.MockDecision =
+                tech.devlens.network.MockDecision.Respond(
+                    status = 200,
+                    reason = "OK",
+                    headers = mapOf("Set-Cookie" to listOf("a=1", "b=2")),
+                    body = null
+                )
+        }
+        val customPlugin = NetworkPlugin(
+            config = tech.devlens.network.NetworkConfig(),
+            mockEngineOverride = engine
+        )
+        customPlugin.onAttach(NoOpProbeHost)
+
+        // Server stays empty — mock short-circuits; never hits the network.
+        val baseUrl = startServer()
+        val response = executeGet(buildClient(customPlugin), "$baseUrl/multimap")
+
+        assertEquals(200, response.status)
+        assertEquals(0, serverRequestCount())
+
+        // Both Set-Cookie values must arrive — a `set(name, value)` regression
+        // would collapse them and `headers["Set-Cookie"]` would have size 1.
+        val cookies = response.headers["Set-Cookie"]
+        assertNotNull("Set-Cookie header must be present on the synthetic response", cookies)
+        assertEquals(
+            "both Set-Cookie values from the multimap must materialise (a=1, b=2)",
+            listOf("a=1", "b=2"),
+            cookies
+        )
+
+        // Recorded transaction surfaces the multimap via the standard
+        // HttpHeaders.flatten join — both values survive as one comma-joined
+        // string in the single-value wire shape.
+        val tx = customPlugin.dump(1).single()
+        assertTrue("multimap-mock transaction must be flagged mocked", tx.mocked)
+        assertEquals("a=1, b=2", tx.responseHeaders["Set-Cookie"])
     }
 
     @Test
@@ -270,11 +399,11 @@ abstract class OkHttpAdapterContract {
                 )
             )
         )
-        executeGet(buildClient(), "$baseUrl/m").useSilently()
+        executeGet(buildClient(networkPlugin), "$baseUrl/m").useSilently()
 
         // Non-matching → proceeds, mocked == false
         enqueueResponse(status = 200, body = "real", headers = emptyList())
-        executeGet(buildClient(), "$baseUrl/other").useSilently()
+        executeGet(buildClient(networkPlugin), "$baseUrl/other").useSilently()
 
         assertEquals(
             "two transaction events forwarded (acks filtered)",
@@ -311,7 +440,7 @@ abstract class OkHttpAdapterContract {
         networkPlugin = plugin
         try {
             val baseUrl = startServer()
-            val response = executeGet(buildClient(), "$baseUrl/san")
+            val response = executeGet(buildClient(networkPlugin), "$baseUrl/san")
             val rawBody = response.body
             // The caller still receives the unmasked body from the synthetic Response.
             assertNotNull(rawBody)
@@ -363,7 +492,7 @@ abstract class OkHttpAdapterContract {
         )
 
         val count = 5
-        val client = buildClient()
+        val client = buildClient(networkPlugin)
         val executor = Executors.newFixedThreadPool(count + 1)
         val requestLatch = CountDownLatch(count)
         val errors = AtomicInteger(0)

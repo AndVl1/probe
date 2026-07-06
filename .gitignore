@@ -14,6 +14,7 @@ sdk/android/plugin-network/build/
 sdk/android/plugin-network-legacy/build/
 sdk/android/plugin-network-okhttp/build/
 sdk/android/plugin-network-okhttp-okhttp4-tests/build/
+sdk/android/plugin-network-reference-adapter/build/
 sdk/android/transport-okhttp/build/
 sdk/android/plugin-db/build/
 sdk/android/plugin-prefs/build/

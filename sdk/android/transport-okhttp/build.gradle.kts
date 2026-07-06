@@ -23,6 +23,16 @@ android {
 
 // OkHttp version honoring -PokhttpVersion= so the CI matrix (4.12 / 5.x)
 // actually swaps this module's OkHttp. See buildSrc/.../okhttpVersion.kt.
+//
+// M6: 4.12 verification scope for this module is COMPILE-TIME only.
+// `WebSocketTransport` calls the OkHttp API surface common to 4.12 and 5.x
+// (OkHttpClient, WebSocketListener, Request.Builder); the production code
+// path compiles cleanly against either line (CI runs `assembleRelease
+// -PokhttpVersion=4.12.0` against this module — that is the real 4.12
+// gate). The runtime WebSocket test (`src/test`) uses mockwebserver3 which
+// transitively pins OkHttp to 5.x, so the test does NOT run against 4.12
+// in CI. See docs/okhttp-4-vs-5.md ("Test matrix coverage") for the full
+// matrix story.
 val okhttpVersion = okhttpVersion()
 
 dependencies {

@@ -64,6 +64,19 @@ DevLens splits the contract tests by variant:
 | `:plugin-network-okhttp-okhttp4-tests/src/test` | 4.x (`4.12.0`, pinned) | The same abstract contract holds against 4.x MockWebServer. |
 | `:transport-okhttp/src/test` | 5.x | WebSocket transport against 5.x MockWebServer. |
 
+> **Note on `:transport-okhttp` 4.12 coverage (M6)**: the runtime WebSocket
+> test is 5.x-only — it uses `mockwebserver3.*` (5.x package), which
+> transitively pins OkHttp to 5.x on the test classpath. The 4.12 line is
+> verified for this module at COMPILE TIME only, via
+> `./gradlew :transport-okhttp:assembleRelease -PokhttpVersion=4.12.0` in
+> the CI matrix (the production code path uses the OkHttp API surface
+> common to 4.12 and 5.x — `OkHttpClient`, `WebSocketListener`,
+> `Request.Builder` — so compile-time resolution against 4.12 is strong
+> evidence the runtime works too). Adding a 4.12 runtime WS test would
+> require a sibling fixture module mirroring
+> `:plugin-network-okhttp-okhttp4-tests`; not done in v1 because the
+> transport's WS use is small and stable.
+
 The shared abstract contract (`OkHttpAdapterContract`) lives in
 `:plugin-network-okhttp/src/contract/kotlin` and is compiled into both variants,
 so the same assertions run against both OkHttp versions literally — not by

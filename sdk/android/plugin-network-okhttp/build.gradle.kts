@@ -10,7 +10,7 @@
 // the verify command set is symmetric (`:plugin-network-okhttp:testOkhttp{4,5}`);
 // they fan out to the right underlying Test task(s).
 
-import org.gradle.api.artifacts.VersionCatalogsExtension
+import devlens.okhttpVersion
 
 plugins {
     id("devlens-library")
@@ -46,11 +46,12 @@ android {
 // source set. Without the property, the version catalog default (currently
 // 5.4.0) is used. The 4.12 matrix always runs against 4.12.0 regardless of this
 // property — the fixture module pins its own OkHttp version explicitly.
+//
+// Centralised in `buildSrc/.../okhttpVersion.kt` so every OkHttp-touching
+// module honors the same override consistently (CI matrix actually swaps all of
+// them, not just this one).
 // ─────────────────────────────────────────────────────────────────────────────
-val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val okhttpVersion = providers.gradleProperty("okhttpVersion")
-    .orElse(catalog.findVersion("okhttp").get().requiredVersion)
-    .get()
+val okhttpVersion = okhttpVersion()
 
 dependencies {
     api(project(":plugin-network"))

@@ -76,8 +76,8 @@ dependencies {
     }
     // Pinned OkHttp 4.12.0 + the OLD-package mockwebserver (4.x). Now wins because
     // no higher version is on the test runtime classpath.
-    testImplementation("com.squareup.okhttp3:okhttp:4.12.0")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation(libs.okhttp4)
+    testImplementation(libs.mockwebserver4)
     // JUnit + mockk via the catalog so versions stay aligned with the rest of the build.
     testImplementation(libs.junit)
     testImplementation(libs.mockk)

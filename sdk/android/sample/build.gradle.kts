@@ -1,3 +1,5 @@
+import devlens.okhttpVersion
+
 plugins {
     // com.android.application is on the buildscript classpath via buildSrc
     // (version "unknown" to Gradle → cannot use the version-catalog alias here).
@@ -13,6 +15,11 @@ group = "tech.devlens"
 val bomVersion = rootProject.extra["bomVersion"] as String
 val isRelease = providers.gradleProperty("release").orElse("false").get().toBoolean()
 version = if (isRelease) bomVersion else "$bomVersion-SNAPSHOT"
+
+// Honor -PokhttpVersion= so the CI matrix exercises the demo app's own OkHttp
+// client (used by the retrofit network calls in the sample) against both 4.12
+// and 5.x. See buildSrc/.../okhttpVersion.kt.
+val okhttpVersion = okhttpVersion()
 
 android {
     namespace = "tech.devlens.sample"
@@ -65,6 +72,6 @@ dependencies {
 
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
-    implementation(libs.okhttp)
+    implementation("com.squareup.okhttp3:okhttp:${okhttpVersion}")
     implementation(libs.coroutines.android)
 }

@@ -12,6 +12,8 @@
 // `tech.devlens:plugin-network-okhttp` directly. This facade will be removed
 // before 1.0.
 
+import devlens.okhttpVersion
+
 plugins {
     id("devlens-library")
 }
@@ -20,8 +22,14 @@ android {
     namespace = "tech.devlens.network.legacy"
 }
 
+// Honor -PokhttpVersion= so the CI matrix exercises the legacy facade against
+// both OkHttp 4.12 and 5.x. The facade re-exports OkHttp types (Interceptor),
+// so its compile classpath must follow the override. See
+// buildSrc/.../okhttpVersion.kt.
+val okhttpVersion = okhttpVersion()
+
 dependencies {
     api(project(":plugin-network"))
     api(project(":plugin-network-okhttp"))
-    api(libs.okhttp)
+    api("com.squareup.okhttp3:okhttp:${okhttpVersion}")
 }

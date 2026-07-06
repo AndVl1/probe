@@ -1,3 +1,5 @@
+import devlens.okhttpVersion
+
 plugins {
     id("devlens-library")
 }
@@ -19,14 +21,20 @@ android {
     }
 }
 
+// OkHttp version honoring -PokhttpVersion= so the CI matrix (4.12 / 5.x)
+// actually swaps this module's OkHttp. See buildSrc/.../okhttpVersion.kt.
+val okhttpVersion = okhttpVersion()
+
 dependencies {
     api(project(":core"))
     implementation(libs.gson)
-    implementation(libs.okhttp)
+    implementation("com.squareup.okhttp3:okhttp:${okhttpVersion}")
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
-    testImplementation(libs.mockwebserver)
+    testImplementation("com.squareup.okhttp3:mockwebserver3:${okhttpVersion}")
+    testImplementation(libs.mockwebserver) // mockwebserver3-junit4
     androidTestImplementation(libs.junit)
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver3:${okhttpVersion}")
     androidTestImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

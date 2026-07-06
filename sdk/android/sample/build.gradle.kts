@@ -49,6 +49,8 @@ android {
 
 dependencies {
     implementation(project(":plugin-network"))
+    implementation(project(":plugin-network-okhttp"))
+    implementation(project(":transport-okhttp"))
     implementation(project(":plugin-db"))
     implementation(project(":plugin-prefs"))
 

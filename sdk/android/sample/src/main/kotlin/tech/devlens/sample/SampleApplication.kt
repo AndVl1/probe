@@ -7,6 +7,7 @@ import tech.devlens.db.DatabasePlugin
 import tech.devlens.network.NetworkPlugin
 import tech.devlens.prefs.PreferencesPlugin
 import tech.devlens.sample.data.SampleDatabase
+import tech.devlens.transport.okhttp.WebSocketTransport
 
 class SampleApplication : Application() {
 
@@ -60,7 +61,7 @@ class SampleApplication : Application() {
             val serverUrl = if (isEmulator()) "ws://10.0.2.2:8484" else "ws://localhost:8484"
             Probe.install(
                 Probe.Builder(this)
-                    .serverUrl(serverUrl)
+                    .transport(WebSocketTransport(serverUrl = serverUrl, appPackage = packageName))
                     .plugin(networkPlugin)
                     .plugin(DatabasePlugin(this))
                     .plugin(prefsPlugin)

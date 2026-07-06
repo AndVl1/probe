@@ -254,13 +254,13 @@ class NetworkPlugin @JvmOverloads constructor(
      * Reads the optional `headers` object into a String→String map, tolerating
      * Gson types.
      *
-     * Names/values are validated via [HttpHeaderValidator] so a malformed header
+     * Names/values are validated via [HttpHeaders.Validator] so a malformed header
      * (e.g. one carrying CR/LF/NUL, which a CLI caller can inject) is rejected
      * here with a clean [MockError] — fail fast at `setMock`, before the rule is
      * stored. Without this, the bad header would surface later inside the
      * transport facade when it builds the synthetic response. This replaces the
      * legacy path that leaned on `okhttp3.Headers.Builder.add` for the same
-     * check; [HttpHeaderValidator] is the transport-agnostic equivalent.
+     * check; [HttpHeaders.Validator] is the transport-agnostic equivalent.
      */
     @Suppress("UNCHECKED_CAST")
     private fun readHeaders(params: Map<String, Any?>): Map<String, String> {
@@ -272,7 +272,7 @@ class NetworkPlugin @JvmOverloads constructor(
         }
         if (out.isNotEmpty()) {
             try {
-                out.forEach { (k, v) -> HttpHeaderValidator.validate(k, v) }
+                out.forEach { (k, v) -> HttpHeaders.Validator.validate(k, v) }
             } catch (e: IllegalArgumentException) {
                 throw MockError(ERROR_VALIDATION, "Invalid response header: ${e.message}")
             }

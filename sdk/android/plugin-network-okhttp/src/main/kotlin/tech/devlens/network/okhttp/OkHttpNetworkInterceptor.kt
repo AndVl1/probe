@@ -308,11 +308,12 @@ class OkHttpNetworkInterceptor(
             ?.toMediaTypeOrNull()
 
     /**
-     * Flattens a header multimap (`name → values`) into a single-value map by
-     * joining repeated values with ``, `` — matching how the legacy interceptor
-     * used `Headers.toMap()`-style capture (which collapsed repeats to the last
-     * value). Single-value headers (the common case) are unchanged.
+     * Delegates to [tech.devlens.network.HttpHeaders.flatten] so this adapter
+     * shares the same collapse policy as every other transport facade
+     * (`:plugin-network-reference-adapter`, future Ktor / Fetch adapters).
+     * Kept as a private adapter-level alias so call sites read naturally
+     * without the FQN.
      */
     private fun flattenHeaders(headers: Map<String, List<String>>): Map<String, String> =
-        headers.mapValues { (_, v) -> v.joinToString(", ") }
+        tech.devlens.network.HttpHeaders.flatten(headers)
 }

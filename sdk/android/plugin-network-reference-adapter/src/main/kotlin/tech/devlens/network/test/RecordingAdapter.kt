@@ -1,5 +1,6 @@
 package tech.devlens.network.test
 
+import tech.devlens.network.HttpHeaders
 import tech.devlens.network.HttpTransaction
 import tech.devlens.network.MockDecision
 import tech.devlens.network.MockRequest
@@ -56,12 +57,12 @@ class RecordingAdapter(private val plugin: NetworkPlugin) {
         timestamp = System.currentTimeMillis(),
         method = request.method,
         url = request.url,
-        requestHeaders = request.headers.collapse(),
+        requestHeaders = HttpHeaders.flatten(request.headers),
         requestBody = request.body?.decodeToString(),
         requestSizeBytes = request.body?.size?.toLong() ?: 0L,
         responseCode = decision.status,
         responseMessage = decision.reason,
-        responseHeaders = decision.headers.collapse(),
+        responseHeaders = HttpHeaders.flatten(decision.headers),
         responseBody = decision.body?.decodeToString(),
         responseSizeBytes = decision.body?.size?.toLong(),
         durationMs = 0L,
@@ -77,7 +78,7 @@ class RecordingAdapter(private val plugin: NetworkPlugin) {
         timestamp = System.currentTimeMillis(),
         method = request.method,
         url = request.url,
-        requestHeaders = request.headers.collapse(),
+        requestHeaders = HttpHeaders.flatten(request.headers),
         requestBody = request.body?.decodeToString(),
         requestSizeBytes = request.body?.size?.toLong() ?: 0L,
         responseCode = null,
@@ -89,7 +90,4 @@ class RecordingAdapter(private val plugin: NetworkPlugin) {
         error = decision.message,
         mocked = true
     )
-
-    private fun Map<String, List<String>>.collapse(): Map<String, String> =
-        mapValues { (_, values) -> values.joinToString(", ") }
 }

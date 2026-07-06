@@ -8,7 +8,8 @@ package tech.devlens
  * a background thread and respond asynchronously via [ProbeHost.send] using
  * [toPayload].
  *
- * Wire shape (CLI → SDK), parsed by [tech.devlens.transport.WebSocketTransport]:
+ * Wire shape (CLI → SDK), parsed by the transport (e.g. `WebSocketTransport` in
+ * `:transport-okhttp`):
  * ```
  * {"type":"query","requestId":"q-1","plugin":"database","method":"listDatabases","params":{}}
  * ```

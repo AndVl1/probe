@@ -6,15 +6,16 @@ android {
     namespace = "tech.devlens"
     testOptions {
         unitTests {
-            // WebSocketTransport calls android.util.Log and reads android.os.Build.*
-            // (via defaultDeviceInfo()). On a plain JVM those android.* calls would
-            // throw "not mocked"; this built-in AGP flag makes them return null/0
-            // instead so the transport can be exercised without Robolectric/device.
+            // WebSocketTransport (the original reason for this flag) moved to
+            // :transport-okhttp. Kept here defensively: remaining core tests are
+            // pure-JVM (QueryResultPayloadTest) and don't touch android.*, but
+            // future core tests that reference android.util.Log / android.os.Build
+            // would hit "not mocked" without this. AGP flag returns null/0 for
+            // android.* stubs instead of throwing.
             //
             // CAVEAT: module-level — silently stubs ALL android.* references in
-            // src/test. There is currently no other src/test in :core, so this has
-            // no side effects today. Revisit if pure-JVM tests that rely on real
-            // android.* behavior are added later.
+            // src/test. Revisit if pure-JVM tests that rely on real android.*
+            // behavior are added later.
             isReturnDefaultValues = true
         }
     }
@@ -22,12 +23,9 @@ android {
 
 dependencies {
     implementation(libs.gson)
-    implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
-    testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.junit)
-    androidTestImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
 }

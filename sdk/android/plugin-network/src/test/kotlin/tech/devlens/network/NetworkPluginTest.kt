@@ -5,7 +5,6 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,11 +92,11 @@ class NetworkPluginTest {
     }
 
     @Test
-    fun `dump last=3 returns last 3 transactions in order`() {
+    fun `dump limit=3 returns last 3 transactions in order`() {
         val plugin = NetworkPlugin()
         repeat(5) { i -> plugin.record(makeTransaction("t$i")) }
 
-        val dump = plugin.dump(last = 3)
+        val dump = plugin.dump(limit = 3)
 
         assertEquals(3, dump.size)
         assertEquals("t2", dump[0].id)
@@ -106,11 +105,11 @@ class NetworkPluginTest {
     }
 
     @Test
-    fun `dump last=100 when buffer has 5 returns all 5`() {
+    fun `dump limit=100 when buffer has 5 returns all 5`() {
         val plugin = NetworkPlugin()
         repeat(5) { i -> plugin.record(makeTransaction("t$i")) }
 
-        val dump = plugin.dump(last = 100)
+        val dump = plugin.dump(limit = 100)
 
         assertEquals(5, dump.size)
     }
@@ -139,10 +138,10 @@ class NetworkPluginTest {
 
     @Test
     fun `ring buffer evicts oldest transaction when bufferSize exceeded`() {
-        val plugin = NetworkPlugin(bufferSize = 3)
+        val plugin = NetworkPlugin(NetworkConfig(bufferSize = 3))
         repeat(4) { i -> plugin.record(makeTransaction("t$i")) }
 
-        val dump = plugin.dump(last = Int.MAX_VALUE)
+        val dump = plugin.dump(limit = Int.MAX_VALUE)
 
         assertEquals(3, dump.size)
         assertEquals("t1", dump[0].id)
@@ -152,21 +151,14 @@ class NetworkPluginTest {
 
     @Test
     fun `ring buffer with bufferSize=1 keeps only the latest transaction`() {
-        val plugin = NetworkPlugin(bufferSize = 1)
+        val plugin = NetworkPlugin(NetworkConfig(bufferSize = 1))
         plugin.record(makeTransaction("old"))
         plugin.record(makeTransaction("new"))
 
-        val dump = plugin.dump(last = Int.MAX_VALUE)
+        val dump = plugin.dump(limit = Int.MAX_VALUE)
 
         assertEquals(1, dump.size)
         assertEquals("new", dump[0].id)
-    }
-
-    @Test
-    fun `interceptor returns non-null Interceptor`() {
-        val plugin = NetworkPlugin()
-        val interceptor = plugin.interceptor()
-        assertNotNull(interceptor)
     }
 
     @Test

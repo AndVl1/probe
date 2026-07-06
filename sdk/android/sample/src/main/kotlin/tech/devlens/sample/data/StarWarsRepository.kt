@@ -1,5 +1,6 @@
 package tech.devlens.sample.data
 
+import tech.devlens.network.okhttp.okHttpInterceptor
 import tech.devlens.sample.SampleApplication
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -14,7 +15,7 @@ object StarWarsRepository {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         // Probe network interceptor must be LAST to capture actual request/response
-        .addInterceptor(SampleApplication.networkPlugin.interceptor())
+        .addInterceptor(SampleApplication.networkPlugin.okHttpInterceptor())
         .build()
 
     private val api: StarWarsApi = Retrofit.Builder()

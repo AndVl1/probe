@@ -6,58 +6,85 @@ import tech.devlens.ProbePlugin
 import tech.devlens.QueryRequest
 import tech.devlens.QueryResult
 import tech.devlens.toPayload
-import okhttp3.Headers
-import okhttp3.Interceptor
 import java.util.ArrayDeque
 import java.util.UUID
 
 /**
- * Probe plugin — captures OkHttp network traffic.
+ * Probe plugin — transport-agnostic capture of HTTP traffic and mock-rule
+ * management.
  *
- * ## Setup
+ * Unlike the legacy `tech.devlens.network.legacy.NetworkPlugin` (which bundled
+ * an OkHttp interceptor), this neutral plugin holds no HTTP-client dependency.
+ * A transport-specific facade (e.g. the OkHttp interceptor shipped in
+ * `:plugin-network-legacy` / future `:plugin-network-okhttp`) is responsible
+ * for capturing real requests/responses and feeding them to [record]; it also
+ * consults [mockEngine] to short-circuit matched requests without touching the
+ * network.
+ *
+ * ## Setup (OkHttp example, facade wired in Phase 4)
  * ```kotlin
  * val network = NetworkPlugin()
  *
  * Probe.install(
  *     Probe.Builder(this).plugin(network).build()
  * )
- *
- * val client = OkHttpClient.Builder()
- *     .addInterceptor(network.interceptor())  // add LAST for accurate capture
- *     .build()
  * ```
  *
  * ## Privacy mode
- * Pass [sanitizers] to mask sensitive data before streaming to the CLI.
- * The in-memory buffer always retains the original (unmasked) data.
+ * Pass [SanitizeRule]s via [NetworkConfig.sanitizers] to mask sensitive data
+ * before streaming to the CLI. The in-memory buffer always retains the
+ * original (unmasked) data.
  * ```kotlin
  * val network = NetworkPlugin(
- *     sanitizers = listOf(SanitizeRule.BEARER_TOKEN, SanitizeRule.EMAIL)
+ *     NetworkConfig(sanitizers = listOf(SanitizeRule.BEARER_TOKEN, SanitizeRule.EMAIL))
  * )
  * ```
  *
  * ## Dump recent transactions (without CLI)
  * ```kotlin
- * val recent: List<HttpTransaction> = network.dump(last = 50)
+ * val recent: List<HttpTransaction> = network.dump(limit = 50)
  * ```
  *
- * @param maxBodySize     Max request/response body size to capture. Default 1MB.
- * @param bufferSize      In-memory ring buffer size (number of transactions). Default 1000.
- * @param sanitizers      Rules applied to mask sensitive fields before sending to CLI. Default none.
+ * @param config capture buffer size, max body size, and sanitizer rules.
+ * @param mockEngine optional custom [MockEngine] overriding the default
+ *   [RuleStoreBackedMockEngine]. Production code should leave this `null` so
+ *   the plugin wires its rule store into the engine and the CLI-driven
+ *   `setMock` / `listMocks` / `removeMock` / `clearMocks` queries take
+ *   effect. The parameter exists as a TEST SEAM so cross-transport contract
+ *   tests (`OkHttpAdapterContract.multimapResponseHeadersFromMockDecision…`)
+ *   can inject a decision that the rule wire shape (single-value
+ *   `Map<String, String>` headers) cannot express — e.g. a [MockDecision.Respond]
+ *   carrying a real multimap with multiple values for the same name
+ *   (`Set-Cookie` x N).
  */
 class NetworkPlugin @JvmOverloads constructor(
-    private val maxBodySize: Long = 1024 * 1024L,
-    private val bufferSize: Int = 1000,
-    sanitizers: List<SanitizeRule> = emptyList()
+    config: NetworkConfig = NetworkConfig(),
+    private val mockEngineOverride: MockEngine? = null
 ) : ProbePlugin {
 
-    private val sanitizers: List<SanitizeRule> = sanitizers.toList()
+    private val bufferSize: Int = config.bufferSize
+    private val sanitizers: List<SanitizeRule> = config.sanitizers.toList()
+
+    /**
+     * H4: the max request/response body size to capture, surfaced read-only
+     * from the constructor config. Transport facades (e.g.
+     * `NetworkPlugin.okHttpInterceptor()`) read this so a single
+     * `NetworkConfig(maxBodySize = ...)` source-of-truth drives both the
+     * plugin and its adapter(s) — without it, callers had to repeat the cap
+     * in two places and the two could silently disagree.
+     */
+    val maxBodySize: Long = config.maxBodySize
 
     override val id = "network"
     override val displayName = "Network"
     override val supportedPlatforms = setOf(Platform.ANDROID, Platform.IOS, Platform.FLUTTER)
 
-    private var host: ProbeHost? = null
+    // H3: read from the OkHttp dispatcher thread (record()), the WS receive
+    // thread (onQuery()), and written from the transport lifecycle thread
+    // (onAttach/onDetach). @Volatile guarantees the writer thread's publish
+    // is visible to all reader threads without paying for full synchronization
+    // on every read (the field is a single reference, not compound state).
+    @Volatile private var host: ProbeHost? = null
     private val buffer = ArrayDeque<HttpTransaction>()
     private val bufferLock = Any()
 
@@ -66,6 +93,9 @@ class NetworkPlugin @JvmOverloads constructor(
      * Probe singleton across WS reconnects); see [MockRuleStore].
      */
     private val ruleStore = MockRuleStore()
+
+    /** Neutral mock-resolution engine wrapping [ruleStore]. Exposed via [mockEngine]. */
+    private val engine: MockEngine = mockEngineOverride ?: RuleStoreBackedMockEngine(ruleStore)
 
     override fun onAttach(host: ProbeHost) {
         this.host = host
@@ -102,22 +132,19 @@ class NetworkPlugin @JvmOverloads constructor(
         h.send(id, payload)
     }
 
-    /** Snapshot of current mock rules — lock-free read for the interceptor. */
-    internal fun snapshotMockRules(): List<MockRule> = ruleStore.snapshot()
-
-    /** Returns an OkHttp [Interceptor] that captures requests through this plugin. */
-    fun interceptor(): Interceptor = NetworkInterceptor(this, maxBodySize)
+    /** The transport-agnostic [MockEngine] backed by this plugin's [ruleStore]. */
+    fun mockEngine(): MockEngine = engine
 
     /**
-     * Returns the last [last] captured transactions from the in-memory ring buffer.
+     * Returns the last [limit] captured transactions from the in-memory ring buffer.
      * Thread-safe. Works even when not connected to CLI.
      *
-     * **Privacy note:** returns unmasked data regardless of [sanitizers] configuration.
+     * **Privacy note:** returns unmasked data regardless of [NetworkConfig.sanitizers].
      * Do not pass the result to logging frameworks or crash reporters without your own masking.
      */
-    fun dump(last: Int = 100): List<HttpTransaction> {
+    fun dump(limit: Int = 100): List<HttpTransaction> {
         return synchronized(bufferLock) {
-            val fromIndex = maxOf(0, buffer.size - last)
+            val fromIndex = maxOf(0, buffer.size - limit)
             buffer.toList().subList(fromIndex, buffer.size)
         }
     }
@@ -125,7 +152,15 @@ class NetworkPlugin @JvmOverloads constructor(
     /** Clears the in-memory transaction buffer. */
     fun clearBuffer() = synchronized(bufferLock) { buffer.clear() }
 
-    internal fun record(transaction: HttpTransaction) {
+    /**
+     * Records a captured [transaction] into the ring buffer (original retained)
+     * and streams a (optionally sanitised) payload to the CLI.
+     *
+     * Called by the transport-specific facade (e.g. OkHttp interceptor) on the
+     * thread it captured the transaction from; `synchronized` keeps the
+     * `ArrayDeque` safe under concurrent recorders.
+     */
+    fun record(transaction: HttpTransaction) {
         synchronized(bufferLock) {
             buffer.addLast(transaction) // original retained in buffer
             if (buffer.size > bufferSize) buffer.removeFirst()
@@ -230,14 +265,13 @@ class NetworkPlugin @JvmOverloads constructor(
      * Reads the optional `headers` object into a String→String map, tolerating
      * Gson types.
      *
-     * Names/values are validated via OkHttp's own [Headers] rules so a malformed
-     * header (e.g. one carrying `\r`/`\n`, which a CLI caller can inject) is
-     * rejected here with a clean [MockError] — fail fast at `setMock`, before the
-     * rule is stored. Without this, the bad header would surface later inside
-     * [NetworkInterceptor.applyMock], where `Headers.Builder.add` throws an
-     * uncaught `IllegalArgumentException` on the OkHttp dispatcher thread and
-     * crashes the app's real HTTP call (review finding A1). OkHttp validates
-     * eagerly in `add`, so an illegal char throws at the first offending entry.
+     * Names/values are validated via [HttpHeaders.Validator] so a malformed header
+     * (e.g. one carrying CR/LF/NUL, which a CLI caller can inject) is rejected
+     * here with a clean [MockError] — fail fast at `setMock`, before the rule is
+     * stored. Without this, the bad header would surface later inside the
+     * transport facade when it builds the synthetic response. This replaces the
+     * legacy path that leaned on `okhttp3.Headers.Builder.add` for the same
+     * check; [HttpHeaders.Validator] is the transport-agnostic equivalent.
      */
     @Suppress("UNCHECKED_CAST")
     private fun readHeaders(params: Map<String, Any?>): Map<String, String> {
@@ -249,11 +283,7 @@ class NetworkPlugin @JvmOverloads constructor(
         }
         if (out.isNotEmpty()) {
             try {
-                // Forces the exact same name/value validation OkHttp performs
-                // when the interceptor builds the synthetic Response.
-                Headers.Builder().apply {
-                    out.forEach { (k, v) -> add(k, v) }
-                }.build()
+                out.forEach { (k, v) -> HttpHeaders.Validator.validate(k, v) }
             } catch (e: IllegalArgumentException) {
                 throw MockError(ERROR_VALIDATION, "Invalid response header: ${e.message}")
             }

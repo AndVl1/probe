@@ -39,7 +39,7 @@ class NetworkPluginSanitizeTest {
 
     @Test
     fun `dump returns original unmasked transaction`() {
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule)))
         val tx = makeTransaction("raw-check", email = "secret@example.com")
         plugin.record(tx)
 
@@ -53,7 +53,7 @@ class NetworkPluginSanitizeTest {
     @Test
     fun `host receives masked payload when sanitizers configured`() {
         val host = mockk<ProbeHost>(relaxed = true)
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule)))
         plugin.onAttach(host)
 
         plugin.record(makeTransaction("mask-check"))
@@ -75,7 +75,7 @@ class NetworkPluginSanitizeTest {
     @Test
     fun `host receives masked requestBody when sanitizers configured`() {
         val host = mockk<ProbeHost>(relaxed = true)
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule)))
         plugin.onAttach(host)
 
         plugin.record(makeTransaction("body-mask"))
@@ -91,7 +91,7 @@ class NetworkPluginSanitizeTest {
     @Test
     fun `host receives masked request header value when sanitizers configured`() {
         val host = mockk<ProbeHost>(relaxed = true)
-        val plugin = NetworkPlugin(sanitizers = listOf(bearerRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(bearerRule)))
         plugin.onAttach(host)
 
         plugin.record(makeTransaction("header-mask"))
@@ -126,7 +126,7 @@ class NetworkPluginSanitizeTest {
 
     @Test
     fun `buffer contains original data regardless of sanitizers`() {
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule, bearerRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule, bearerRule)))
         val tx = makeTransaction("buf-raw")
         plugin.record(tx)
 
@@ -141,7 +141,7 @@ class NetworkPluginSanitizeTest {
     @Test
     fun `host receives payload with both email and bearer masked`() {
         val host = mockk<ProbeHost>(relaxed = true)
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule, bearerRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule, bearerRule)))
         plugin.onAttach(host)
 
         val tx = makeTransaction("multi-mask")
@@ -164,7 +164,7 @@ class NetworkPluginSanitizeTest {
 
     @Test
     fun `plugin id is still network with sanitizers`() {
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule)))
         assertEquals("network", plugin.id)
     }
 
@@ -173,7 +173,7 @@ class NetworkPluginSanitizeTest {
     @Test
     fun `host send is called with plugin id network when sanitizers active`() {
         val host = mockk<ProbeHost>(relaxed = true)
-        val plugin = NetworkPlugin(sanitizers = listOf(emailRule))
+        val plugin = NetworkPlugin(NetworkConfig(sanitizers = listOf(emailRule)))
         plugin.onAttach(host)
 
         plugin.record(makeTransaction())

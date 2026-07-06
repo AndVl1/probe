@@ -5,8 +5,11 @@ import tech.devlens.QueryRequest
 /**
  * Transport layer — responsible for the physical connection between the SDK and CLI.
  *
- * ## Built-in implementations
- * - [WebSocketTransport] — default, connects over WebSocket (ws://)
+ * ## Reference implementation
+ * - `WebSocketTransport` — lives in the separate `tech.devlens:transport-okhttp`
+ *   artifact (OkHttp-based, connects over WebSocket `ws://`). It is no longer
+ *   bundled with `:core`; consumers add the `transport-okhttp` dependency and
+ *   pass a `WebSocketTransport` instance to `Probe.Builder.transport(...)`.
  *
  * ## Custom transports
  * Implement this interface to add alternative delivery mechanisms:

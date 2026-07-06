@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Test APK manifest for :transport-okhttp instrumented tests.
+  Sets networkSecurityConfig to allow cleartext traffic to localhost so
+  MockWebServer (which binds to http://localhost) works on API 28+ devices.
+
+  Carries over the config that lived next to WebSocketTransportE2ETest in its
+  original home (:plugin-network). Phase 1 moved the test .kt into this module
+  but dropped these two files, which broke connectedDebugAndroidTest on API 30
+  emulators (cleartext WS upgrade silently blocked → onOpen never fired →
+  5s latch timeout). Mirrors plugin-network-okhttp/src/androidTest/.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:replace="android:networkSecurityConfig" />
+</manifest>

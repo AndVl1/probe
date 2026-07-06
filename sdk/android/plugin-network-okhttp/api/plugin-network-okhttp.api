@@ -1,0 +1,14 @@
+public final class tech/devlens/network/okhttp/OkHttpAdapterFactory {
+	public static final fun okHttpInterceptor (Ltech/devlens/network/NetworkPlugin;J)Lokhttp3/Interceptor;
+	public static synthetic fun okHttpInterceptor$default (Ltech/devlens/network/NetworkPlugin;JILjava/lang/Object;)Lokhttp3/Interceptor;
+}
+
+public final class tech/devlens/network/okhttp/OkHttpNetworkInterceptor : okhttp3/Interceptor {
+	public fun <init> (Ltech/devlens/network/NetworkPlugin;J)V
+	public synthetic fun <init> (Ltech/devlens/network/NetworkPlugin;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun intercept (Lokhttp3/Interceptor$Chain;)Lokhttp3/Response;
+}
+
+public final class tech/devlens/network/okhttp/R {
+}
+

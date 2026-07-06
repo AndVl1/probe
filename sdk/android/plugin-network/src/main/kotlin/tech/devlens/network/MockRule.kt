@@ -34,7 +34,16 @@ import java.util.concurrent.atomic.AtomicReference
  * @property url     Required, non-empty URL substring to match (case-sensitive).
  * @property status  HTTP status code for a response mock. Non-null iff [error] is null.
  * @property reason  HTTP reason phrase; falls back to a default for [status] when null.
- * @property headers Response headers to emit on a response mock.
+ * @property headers Response headers to emit on a response mock. **Wire shape is
+ *                   single-value** (`Map<String, String>`): one value per name,
+ *                   last-write-wins on duplicates. The SPI's
+ *                   [MockDecision.Respond.headers] is a multimap
+ *                   (`Map<String, List<String>>`); the rule wire is a subset of
+ *                   it because the CLI `setMock` query accepts at most one value
+ *                   per name. Adapters that need MULTIPLE values for the same
+ *                   header name on a mock (e.g. multiple `Set-Cookie`) must
+ *                   construct the [MockDecision.Respond] directly via a custom
+ *                   [MockEngine] — they cannot express it through a [MockRule].
  * @property body    Response body to emit on a response mock. Empty string when null.
  * @property error   `IOException` message for an error mock. Non-null iff [status] is null.
  */

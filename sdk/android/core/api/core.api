@@ -25,7 +25,6 @@ public final class tech/devlens/Probe$Builder {
 	public fun <init> (Landroid/content/Context;)V
 	public final fun build ()Ltech/devlens/Probe;
 	public final fun plugin (Ltech/devlens/ProbePlugin;)Ltech/devlens/Probe$Builder;
-	public final fun serverUrl (Ljava/lang/String;)Ltech/devlens/Probe$Builder;
 	public final fun transport (Ltech/devlens/transport/ProbeTransport;)Ltech/devlens/Probe$Builder;
 }
 
@@ -119,20 +118,5 @@ public abstract interface class tech/devlens/transport/ProbeTransport {
 
 public final class tech/devlens/transport/ProbeTransport$DefaultImpls {
 	public static fun setInboundQueryHandler (Ltech/devlens/transport/ProbeTransport;Lkotlin/jvm/functions/Function1;)V
-}
-
-public final class tech/devlens/transport/WebSocketTransport : tech/devlens/transport/ProbeTransport {
-	public static final field Companion Ltech/devlens/transport/WebSocketTransport$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lokhttp3/OkHttpClient;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lokhttp3/OkHttpClient;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun connect ()V
-	public fun disconnect ()V
-	public fun isConnected ()Z
-	public fun send (Ljava/lang/String;Ljava/util/Map;)V
-	public fun setInboundQueryHandler (Lkotlin/jvm/functions/Function1;)V
-}
-
-public final class tech/devlens/transport/WebSocketTransport$Companion {
-	public final fun defaultDeviceInfo ()Ljava/util/Map;
 }
 

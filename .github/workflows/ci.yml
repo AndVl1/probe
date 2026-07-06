@@ -97,13 +97,48 @@ jobs:
         working-directory: sdk/android
         run: ./gradlew build -x apiCheck
 
-      - name: Verify BCV .api in sync (hard gate — no generation in PRs)
-        # Policy: PRs VERIFY the committed public-API surface (.api must match
-        # the code). Generation (apiDump) happens ONLY on develop/main via
-        # .github/workflows/api-dump.yml (branch-filtered, never runs on a PR
-        # branch). Drift here fails the PR — the author must regenerate locally
-        # (`./gradlew apiDump` in sdk/android) and commit the result. CI must
-        # never regenerate .api on a branch.
+      - name: Reject generated .api files in PR diff
+        # Policy: .api files are regenerated post-merge by
+        # .github/workflows/api-dump.yml (develop/main only). A PR must NEVER
+        # carry a freshly-dumped .api — it would byte-match the in-tree
+        # regeneration and trivially pass apiCheck (identity comparison),
+        # defeating the in-sync gate. PRs that legitimately change the public
+        # API surface leave the .api untouched; api-dump.yml regenerates them
+        # after merge. Reviewer visibility of the API change itself is provided
+        # by the "Compute release plan" step below.
+        #
+        # Runs only on pull_request: on push events there is no PR diff to
+        # scan, and apiCheck (next step) is the relevant gate.
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # actions/checkout on pull_request checks out a merge commit by
+          # default; diffing against it would misattribute changes. Use the
+          # real PR refs (base_ref + head SHA). The fetch is belt-and-suspenders
+          # — fetch-depth: 0 above already pulls base history, but this also
+          # creates the origin/<base_ref> remote-tracking ref explicitly.
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          BASE="origin/${{ github.base_ref }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          OFFENDERS=$(git diff --name-only "$BASE...$HEAD" -- '*.api')
+          if [[ -n "$OFFENDERS" ]]; then
+            echo "::error::PR must not include generated .api files. They are regenerated post-merge by .github/workflows/api-dump.yml (develop/main only). A freshly-dumped .api byte-matches what apiCheck regenerates, so committing one bypasses the in-sync gate. Remove the listed file(s) from this PR and let api-dump.yml regenerate them after merge."
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              echo "::error file=${f},title=api-file-in-pr::${f} — generated .api must not be committed in a PR (regenerated post-merge by api-dump.yml)"
+            done <<< "$OFFENDERS"
+            exit 1
+          fi
+          echo "No .api files in PR diff — OK."
+
+      - name: Verify BCV .api in sync (post-merge drift gate)
+        # Policy: .api files are regenerated post-merge by
+        # .github/workflows/api-dump.yml (develop/main only). PRs are FORBIDDEN
+        # from carrying .api (see the "Reject generated .api files" step above),
+        # so apiCheck is INACTIVE on PRs — it would compare the stale committed
+        # .api against the new code and fail BY DESIGN. Kept active on push to
+        # develop/main to catch drift api-dump.yml hasn't regenerated yet.
+        if: github.event_name != 'pull_request'
         working-directory: sdk/android
         run: ./gradlew apiCheck
 

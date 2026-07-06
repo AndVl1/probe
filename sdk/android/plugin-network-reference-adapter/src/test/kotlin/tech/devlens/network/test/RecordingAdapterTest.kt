@@ -130,6 +130,56 @@ class RecordingAdapterTest {
         assertEquals("application/json", recorded.responseHeaders["Content-Type"])
     }
 
+    /**
+     * Multimap request headers round-trip (edge case from QA pass).
+     *
+     * `MockRequest.headers` is a multimap (`Map<String, List<String>>`) per the
+     * SPI contract; `HttpTransaction.requestHeaders` is the collapsed
+     * `Map<String, String>` shape used by the wire payload. A request carrying
+     * multiple values for the same header name must round-trip through the
+     * reference adapter and surface on the recorded transaction as a
+     * comma-joined single string — matching the OkHttp adapter's
+     * `flattenHeaders` join policy (so CLI-side rendering stays consistent
+     * across transports).
+     */
+    @Test
+    fun `multimap request headers are collapsed onto the recorded transaction`() {
+        plugin.onQuery(
+            QueryRequest(
+                requestId = "q-multimap",
+                plugin = "network",
+                method = "setMock",
+                params = mapOf(
+                    "url" to "/api/multi",
+                    "status" to 200,
+                    "body" to "ok"
+                )
+            )
+        )
+
+        val tx = adapter.execute(
+            method = "GET",
+            url = "https://example.com/api/multi",
+            headers = mapOf(
+                "Accept" to listOf("application/json", "application/xml"),
+                "X-Trace" to listOf("abc")
+            )
+        )
+
+        assertNotNull(tx)
+        val recorded = tx!!
+        assertEquals(
+            "multiple Accept values must be collapsed to comma-joined string",
+            "application/json, application/xml",
+            recorded.requestHeaders["Accept"]
+        )
+        assertEquals(
+            "single-value header is unchanged through collapse",
+            "abc",
+            recorded.requestHeaders["X-Trace"]
+        )
+    }
+
     /** Minimal ProbeHost: discards sends; only satisfies onQuery's host guard. */
     private object CapturingHost : ProbeHost {
         override val isConnected: Boolean = true

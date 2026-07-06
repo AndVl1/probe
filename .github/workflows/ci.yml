@@ -212,14 +212,89 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: cd sdk/android && ./gradlew :plugin-network:connectedDebugAndroidTest
+          # Phase 3 of the okhttp-decoupling refactor moved the network + WS E2E
+          # tests out of :plugin-network into :plugin-network-okhttp (network
+          # capture E2E) and :transport-okhttp (WebSocket transport E2E).
+          # :plugin-network is now transport-agnostic (no androidTest sources).
+          script: cd sdk/android && ./gradlew :plugin-network-okhttp:connectedDebugAndroidTest :transport-okhttp:connectedDebugAndroidTest
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-e2e-results
-          path: sdk/android/plugin-network/build/reports/androidTests/
+          path: |
+            sdk/android/plugin-network-okhttp/build/reports/androidTests/
+            sdk/android/transport-okhttp/build/reports/androidTests/
+          retention-days: 7
+
+  # OkHttp 4.12 / 5.x compatibility matrix. The refactor split production code
+  # (uses only the OkHttp API surface common to 4.12 and 5.x — `toMediaTypeOrNull`,
+  # no `mockwebserver3` imports) from test code, which is split by variant:
+  #   - 5.x variant lives in :plugin-network-okhttp/src/test and :transport-okhttp/src/test
+  #     (uses `mockwebserver3.*` and `toMediaType()` — 5.x-only).
+  #   - 4.12 variant lives in :plugin-network-okhttp-okhttp4-tests (pinned to 4.12.0).
+  #
+  # The `-PokhttpVersion=` property flips the PRODUCTION okhttp coordinate
+  # (verified by assembleRelease under each version). It does NOT flip the
+  # unit-test classpath of modules that pull `mockwebserver3-junit4:5.4.0`,
+  # because that artifact transitively pins okhttp to 5.x — so 5.x test sources
+  # can't compile against 4.12. The 4.x contract is covered end-to-end by the
+  # pinned fixture module regardless of the override.
+  android-okhttp-matrix:
+    name: Android OkHttp ${{ matrix.okhttp }}
+    needs: detect-changes
+    if: |
+      needs.detect-changes.outputs.android == 'true' ||
+      needs.detect-changes.outputs.ci == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        okhttp: ["5.4.0", "4.12.0"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests (okhttp ${{ matrix.okhttp }})
+        working-directory: sdk/android
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.okhttp }}" == "5.4.0" ]]; then
+            # 5.x cell: run the 5.x variant tests + the always-pinned 4.12 fixture
+            # (proves both variants compile and pass against the same neutral SPI).
+            ./gradlew :plugin-network-okhttp:test :transport-okhttp:test :plugin-network:test :plugin-network-okhttp-okhttp4-tests:test -PokhttpVersion=${{ matrix.okhttp }}
+          else
+            # 4.12 cell: 5.x test sources can't compile against 4.12 (mockwebserver3.*
+            # and toMediaType() are 5.x-only). The 4.x contract is covered by the
+            # pinned :plugin-network-okhttp-okhttp4-tests fixture; the neutral SPI
+            # tests in :plugin-network run under both. Production compat under
+            # 4.12 is verified by the assembleRelease step below (real 4.12 on the
+            # release classpath).
+            ./gradlew :plugin-network:test :plugin-network-okhttp-okhttp4-tests:test -PokhttpVersion=${{ matrix.okhttp }}
+          fi
+
+      - name: Build all (okhttp ${{ matrix.okhttp }})
+        working-directory: sdk/android
+        run: ./gradlew assembleRelease -PokhttpVersion=${{ matrix.okhttp }} -x apiCheck
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-okhttp-${{ matrix.okhttp }}-test-results
+          path: sdk/android/*/build/reports/tests/
           retention-days: 7
 
   integration:
@@ -238,7 +313,7 @@ jobs:
 
   ci-status:
     if: always()
-    needs: [detect-changes, rust, android, android-e2e, integration]
+    needs: [detect-changes, rust, android, android-e2e, android-okhttp-matrix, integration]
     runs-on: ubuntu-latest
     steps:
       - name: Check all jobs
@@ -247,6 +322,7 @@ jobs:
             "${{ needs.rust.result }}"
             "${{ needs.android.result }}"
             "${{ needs.android-e2e.result }}"
+            "${{ needs.android-okhttp-matrix.result }}"
             "${{ needs.integration.result }}"
           )
           for result in "${results[@]}"; do

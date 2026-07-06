@@ -60,7 +60,7 @@ import java.util.UUID
  */
 class OkHttpNetworkInterceptor(
     private val plugin: NetworkPlugin,
-    private val maxBodySize: Long = 1024 * 1024L
+    private val maxBodySize: Long = plugin.maxBodySize
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {

@@ -22,7 +22,15 @@ import tech.devlens.network.NetworkPlugin
  * [tech.devlens.network.MockEngine]; this factory is a thin constructor so OkHttp
  * users don't need to know about [OkHttpNetworkInterceptor] by name.
  *
- * @param maxBodySize Max request/response body size to capture. Default 1MB.
+ * ## Body-size cap source (H4)
+ * The default `maxBodySize` reads from this plugin's [NetworkPlugin.maxBodySize]
+ * (i.e. the `NetworkConfig` you passed to the constructor), so a single config
+ * drives both the plugin and the adapter. Pass an explicit `maxBodySize` only
+ * when you want the adapter to use a different cap from the plugin — usually
+ * you don't.
+ *
+ * @param maxBodySize Max request/response body size to capture. Defaults to
+ *   [NetworkPlugin.maxBodySize] so the plugin and adapter stay in sync.
  */
-fun NetworkPlugin.okHttpInterceptor(maxBodySize: Long = 1024 * 1024L): Interceptor =
+fun NetworkPlugin.okHttpInterceptor(maxBodySize: Long = this.maxBodySize): Interceptor =
     OkHttpNetworkInterceptor(plugin = this, maxBodySize = maxBodySize)

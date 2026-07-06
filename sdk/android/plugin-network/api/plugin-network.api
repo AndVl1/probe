@@ -164,6 +164,7 @@ public final class tech/devlens/network/NetworkPlugin : tech/devlens/ProbePlugin
 	public static synthetic fun dump$default (Ltech/devlens/network/NetworkPlugin;IILjava/lang/Object;)Ljava/util/List;
 	public fun getDisplayName ()Ljava/lang/String;
 	public fun getId ()Ljava/lang/String;
+	public final fun getMaxBodySize ()J
 	public fun getSupportedPlatforms ()Ljava/util/Set;
 	public final fun mockEngine ()Ltech/devlens/network/MockEngine;
 	public fun onAttach (Ltech/devlens/ProbeHost;)V

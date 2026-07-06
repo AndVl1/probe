@@ -54,11 +54,26 @@ class NetworkPlugin @JvmOverloads constructor(
     private val bufferSize: Int = config.bufferSize
     private val sanitizers: List<SanitizeRule> = config.sanitizers.toList()
 
+    /**
+     * H4: the max request/response body size to capture, surfaced read-only
+     * from the constructor config. Transport facades (e.g.
+     * `NetworkPlugin.okHttpInterceptor()`) read this so a single
+     * `NetworkConfig(maxBodySize = ...)` source-of-truth drives both the
+     * plugin and its adapter(s) — without it, callers had to repeat the cap
+     * in two places and the two could silently disagree.
+     */
+    val maxBodySize: Long = config.maxBodySize
+
     override val id = "network"
     override val displayName = "Network"
     override val supportedPlatforms = setOf(Platform.ANDROID, Platform.IOS, Platform.FLUTTER)
 
-    private var host: ProbeHost? = null
+    // H3: read from the OkHttp dispatcher thread (record()), the WS receive
+    // thread (onQuery()), and written from the transport lifecycle thread
+    // (onAttach/onDetach). @Volatile guarantees the writer thread's publish
+    // is visible to all reader threads without paying for full synchronization
+    // on every read (the field is a single reference, not compound state).
+    @Volatile private var host: ProbeHost? = null
     private val buffer = ArrayDeque<HttpTransaction>()
     private val bufferLock = Any()
 
